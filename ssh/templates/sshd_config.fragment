@@ -1,8 +1,12 @@
 # SSH CA trust
 TrustedUserCAKeys /etc/ssh/ssh_ca.pub
+AuthorizedPrincipalsFile /etc/ssh/auth_principals/%u
 
 # Optional: principal enforcement
-# AuthorizedPrincipalsFile /etc/ssh/auth_principals/%u
+# /etc/ssh/auth_principals/aslate:
+# admin
+# user
+# readonly
 
 # Security baseline
 PubkeyAuthentication yes

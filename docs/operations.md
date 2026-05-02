@@ -4,20 +4,62 @@
 
 - SSH works via agent plus certificate
 - No manual key handling
+- Use `SSH_ROLE=user` for normal access
+- Use `SSH_ROLE=admin` only when elevated access is needed
 
 ## Weekly
 
 Rotate certs:
 
 ```bash
-scripts/ssh/rotate-certs.sh
+SSH_ROLE=user scripts/ssh/rotate-certs.sh
 ```
 
 ## Adding a New Device
 
 ```bash
 scripts/ssh/create-device-key.sh <device>
-scripts/ssh/sign-key.sh ~/.ssh/id_ed25519_<device>
+scripts/ssh/sign-key.sh ~/.ssh/id_ed25519_<device> user
+```
+
+For admin-only access:
+
+```bash
+scripts/ssh/sign-key.sh ~/.ssh/id_ed25519_<device> admin
+```
+
+## Using a Role
+
+Normal session:
+
+```bash
+SSH_ROLE=user ssh lab-node1
+```
+
+Admin session:
+
+```bash
+SSH_ROLE=admin ssh lab-node1
+```
+
+Readonly session:
+
+```bash
+SSH_ROLE=readonly ssh lab-node1
+```
+
+Device/host guidance:
+
+- Phone: sign and use `user` only
+- OPNsense: sign and use `admin` only
+- Admin certs should normally use `+1d`
+
+## OPNsense Shortcut
+
+Use the helper script to open OPNsense with the admin role automatically:
+
+```bash
+scripts/ssh/opnsense-ssh.sh
 ```
 
 ## Adding a New Host

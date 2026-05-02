@@ -2,22 +2,32 @@
 set -euo pipefail
 
 KEY="${1:-}"
-PRINCIPAL="${2:-$USER}"
+ROLE="${2:-}"
 VALIDITY="${3:-+7d}"
 
 if [[ -z "$KEY" ]]; then
-  echo "Usage: sign-key.sh <key-path> [principal] [validity]"
+  echo "Usage: sign-key.sh <key-path> <role> [validity]"
+  exit 1
+fi
+
+if [[ -z "$ROLE" ]]; then
+  echo "Usage: sign-key.sh <key-path> <role> [validity]"
   exit 1
 fi
 
 CA_KEY="$HOME/.ssh/ca/ssh_ca"
+IDENTITY="$(basename "$KEY")-$ROLE"
 
-echo "[*] Signing $KEY.pub as $PRINCIPAL for $VALIDITY"
+if [[ "$ROLE" == "admin" && "$VALIDITY" == "+7d" ]]; then
+  VALIDITY="+1d"
+fi
+
+echo "[*] Signing $KEY.pub as role=$ROLE for $VALIDITY"
 
 ssh-keygen -s "$CA_KEY" \
-  -I "$(basename "$KEY")" \
-  -n "$PRINCIPAL" \
+  -I "$IDENTITY" \
+  -n "$ROLE" \
   -V "$VALIDITY" \
   "${KEY}.pub"
 
-echo "[+] Created ${KEY}-cert.pub"
+echo "[+] Created ${KEY}-cert.pub (role=$ROLE)"

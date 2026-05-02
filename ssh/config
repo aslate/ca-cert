@@ -12,11 +12,20 @@ Host lab-* 10.* 192.168.*.*
   IdentityFile ~/.ssh/id_ed25519_laptop-fedora
   CertificateFile ~/.ssh/id_ed25519_laptop-fedora-cert.pub
 
+Host lab-admin-*
+  HostName %h
+  User aslate
+  IdentityFile ~/.ssh/id_ed25519_laptop-fedora
+  CertificateFile ~/.ssh/id_ed25519_laptop-fedora-cert.pub
+  # Set SSH_ROLE=admin in the local shell before invoking ssh.
+  # Admin certs are intended to be short-lived.
+
 Host vm-*
   User aslate
   IdentityFile ~/.ssh/id_ed25519_laptop-fedora
   CertificateFile ~/.ssh/id_ed25519_laptop-fedora-cert.pub
 
+# OPNsense should only be accessed with admin certificates.
 Host opnsense
   HostName 192.168.1.1
   User root

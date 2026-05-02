@@ -30,7 +30,7 @@ ssh-add ~/.ssh/id_ed25519_<device>
 ### 5. Re-sign key
 
 ```bash
-scripts/ssh/sign-key.sh ~/.ssh/id_ed25519_<device>
+scripts/ssh/sign-key.sh ~/.ssh/id_ed25519_<device> user
 ```
 
 ## Scenario: CA Compromised

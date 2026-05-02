@@ -6,6 +6,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 KEY="$HOME/.ssh/id_ed25519_laptop-$(. /etc/os-release && echo ${ID:-unknown})"
 CERT="${KEY}-cert.pub"
+ROLE="${SSH_ROLE:-user}"
 
 RENEW_THRESHOLD_HOURS=24
 
@@ -24,9 +25,9 @@ needs_renewal() {
 }
 
 if needs_renewal; then
-  echo "[SSH] Renewing certificate for $(basename "$KEY")"
+  echo "[SSH] Renewing certificate for $(basename "$KEY") (role=$ROLE)"
 
-  "$REPO_ROOT/scripts/ssh/sign-key.sh" "$KEY" "$USER" "+7d"
+  "$REPO_ROOT/scripts/ssh/sign-key.sh" "$KEY" "$ROLE"
 
   echo "[SSH] Certificate renewed"
 fi

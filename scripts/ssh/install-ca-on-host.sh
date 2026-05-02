@@ -26,6 +26,10 @@ if ! $SUDO grep -q TrustedUserCAKeys "$CONFIG"; then
   echo "TrustedUserCAKeys $DEST" | $SUDO tee -a "$CONFIG"
 fi
 
+if ! $SUDO grep -q AuthorizedPrincipalsFile "$CONFIG"; then
+  echo "AuthorizedPrincipalsFile /etc/ssh/auth_principals/%u" | $SUDO tee -a "$CONFIG"
+fi
+
 if command -v systemctl >/dev/null; then
   $SUDO systemctl restart sshd || $SUDO systemctl restart ssh
 else
