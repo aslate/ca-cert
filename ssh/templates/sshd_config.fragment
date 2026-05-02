@@ -1,0 +1,11 @@
+# SSH CA trust
+TrustedUserCAKeys /etc/ssh/ssh_ca.pub
+
+# Optional: principal enforcement
+# AuthorizedPrincipalsFile /etc/ssh/auth_principals/%u
+
+# Security baseline
+PubkeyAuthentication yes
+PasswordAuthentication no
+PermitRootLogin prohibit-password
+AllowAgentForwarding no
