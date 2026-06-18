@@ -17,11 +17,63 @@ chmod 600 "$ENV_FILE"
 run_id="$(date -u +%Y%m%dT%H%M%SZ)"
 run_prefix="SSH_BOOTSTRAP_${run_id}"
 device_index=1
+SKIP_CA="no"
+REUSE_CA="no"
+
+usage() {
+  cat <<EOF
+Usage: bootstrap-certs.sh [--skip-ca] [--reuse-ca]
+
+  --skip-ca    Skip the CA prompt and creation step. The existing CA key
+               must already be present at $CA_KEY.
+  --reuse-ca   Reuse an existing CA key without prompting. This requires the
+               CA key to already exist at $CA_KEY.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --skip-ca)
+      SKIP_CA="yes"
+      shift
+      ;;
+    --reuse-ca)
+      REUSE_CA="yes"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "[!] Unknown option: $1"
+      usage
+      exit 1
+      ;;
+  esac
+done
 
 write_env_kv() {
   local key="$1"
   local value="$2"
   printf '%s=%q\n' "$key" "$value" >> "$ENV_FILE"
+}
+
+backup_existing_keypair() {
+  local key_path="$1"
+  local backup_prefix="${key_path}.${run_id}"
+
+  if [[ -f "$key_path" ]]; then
+    mv "$key_path" "${backup_prefix}"
+  fi
+
+  if [[ -f "${key_path}.pub" ]]; then
+    mv "${key_path}.pub" "${backup_prefix}.pub"
+  fi
+
+  if [[ -f "${key_path}-cert.pub" ]]; then
+    mv "${key_path}-cert.pub" "${backup_prefix}-cert.pub"
+  fi
 }
 
 prompt() {
@@ -146,6 +198,22 @@ ensure_ca() {
   local reuse_ca regenerate_ca ca_label ca_backup
   ca_label="ssh-ca"
 
+  if [[ "$SKIP_CA" == "yes" ]]; then
+    if [[ ! -f "$CA_KEY" ]]; then
+      echo "[!] --skip-ca requested, but $CA_KEY does not exist."
+      exit 1
+    fi
+
+    write_env_kv "${run_prefix}_CA_DIR" "$CA_DIR"
+    write_env_kv "${run_prefix}_CA_KEY_PATH" "$CA_KEY"
+    write_env_kv "${run_prefix}_CA_PUB_PATH" "$CA_PUB"
+    write_env_kv "${run_prefix}_CA_LABEL" "$ca_label"
+    write_env_kv "${run_prefix}_CA_PRESENT" "yes"
+    write_env_kv "${run_prefix}_CA_REUSE" "yes"
+    echo "[*] Reusing existing CA at $CA_KEY"
+    return 0
+  fi
+
   prompt ca_label "CA label" "$ca_label"
   write_env_kv "${run_prefix}_CA_DIR" "$CA_DIR"
   write_env_kv "${run_prefix}_CA_KEY_PATH" "$CA_KEY"
@@ -153,6 +221,13 @@ ensure_ca() {
   write_env_kv "${run_prefix}_CA_LABEL" "$ca_label"
 
   if [[ -f "$CA_KEY" ]]; then
+    if [[ "$REUSE_CA" == "yes" ]]; then
+      write_env_kv "${run_prefix}_CA_PRESENT" "yes"
+      write_env_kv "${run_prefix}_CA_REUSE" "yes"
+      echo "[*] Reusing existing CA at $CA_KEY"
+      return 0
+    fi
+
     yes_no reuse_ca "Existing CA found at $CA_KEY. Reuse it" "y"
     write_env_kv "${run_prefix}_CA_PRESENT" "yes"
     write_env_kv "${run_prefix}_CA_REUSE" "$reuse_ca"
@@ -172,11 +247,15 @@ ensure_ca() {
       mv "$CA_PUB" "${CA_PUB}.${run_id}.bak"
     fi
     write_env_kv "${run_prefix}_CA_BACKUP" "$ca_backup"
-  else
-    write_env_kv "${run_prefix}_CA_PRESENT" "no"
-    write_env_kv "${run_prefix}_CA_REUSE" "no"
   fi
 
+  if [[ "$REUSE_CA" == "yes" ]]; then
+    echo "[!] --reuse-ca requested, but $CA_KEY does not exist."
+    exit 1
+  fi
+
+  write_env_kv "${run_prefix}_CA_PRESENT" "no"
+  write_env_kv "${run_prefix}_CA_REUSE" "no"
   mkdir -p "$CA_DIR"
   chmod 700 "$CA_DIR"
   ssh-keygen -t ed25519 -f "$CA_KEY" -C "$ca_label" >/dev/null
@@ -187,7 +266,7 @@ ensure_ca() {
 }
 
 run_device() {
-  local device_name role validity host_target install_local
+  local device_name role validity host_target install_local regenerate_keypair
   local key_path cert_path
 
   if [[ "$device_index" -eq 1 ]]; then
@@ -199,6 +278,7 @@ run_device() {
   prompt role "Role / principal" "$(default_role_for_device "$device_name")"
   prompt validity "Validity" "$(default_validity_for_role "$role")"
   prompt host_target "Host target (user@host)" "$(default_host_for_device "$device_name" "$role")"
+  yes_no regenerate_keypair "Regenerate the keypair for this device before signing" "n"
   yes_no install_local "Install on the target host now" "y"
 
   key_path="$HOME/.ssh/id_ed25519_${device_name}"
@@ -208,11 +288,18 @@ run_device() {
   write_env_kv "${run_prefix}_DEVICE_${device_index}_ROLE" "$role"
   write_env_kv "${run_prefix}_DEVICE_${device_index}_VALIDITY" "$validity"
   write_env_kv "${run_prefix}_DEVICE_${device_index}_HOST" "$host_target"
+  write_env_kv "${run_prefix}_DEVICE_${device_index}_REGENERATE_KEYPAIR" "$regenerate_keypair"
   write_env_kv "${run_prefix}_DEVICE_${device_index}_INSTALL_LOCAL" "$install_local"
   write_env_kv "${run_prefix}_DEVICE_${device_index}_KEY_PATH" "$key_path"
   write_env_kv "${run_prefix}_DEVICE_${device_index}_CERT_PATH" "$cert_path"
 
-  if [[ -f "$key_path" || -f "${key_path}.pub" ]]; then
+  if [[ "$regenerate_keypair" == "yes" ]]; then
+    if [[ -f "$key_path" || -f "${key_path}.pub" || -f "$cert_path" ]]; then
+      echo "[*] Backing up existing files for $device_name before regeneration."
+      backup_existing_keypair "$key_path"
+    fi
+    "$REPO_ROOT/scripts/ssh/create-device-key.sh" "$device_name"
+  elif [[ -f "$key_path" || -f "${key_path}.pub" ]]; then
     echo "[!] Key already exists at $key_path; reusing existing keypair."
   else
     "$REPO_ROOT/scripts/ssh/create-device-key.sh" "$device_name"

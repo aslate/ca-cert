@@ -76,8 +76,11 @@ Use the interactive runner to create the CA, loop over devices, and record the c
 scripts/ssh/bootstrap-certs.sh
 ```
 
+If your CA key already exists and you only want the device/signing portion, start it with `--skip-ca`.
+
 The runner writes its field journal to `state/ssh-bootstrap.env` and reuses the same CA by default if it already exists.
 If you choose not to install a host immediately, it prints the commands that should be run from the bootstrap machine against the target host.
+If you need to rerun the create-and-sign step for an existing device, choose the regenerate prompt in the device loop; the old keypair and cert are backed up with a timestamped suffix first.
 
 ## Troubleshooting
 
